@@ -35,6 +35,7 @@ jobs:
   # build turns `test` into an allowed skip and the gate passes (see #11585
   # / ci.yml's check-ci).
   check-falcor:
+    name: Check Falcor
     needs: [build, test]
     runs-on: ubuntu-latest
     if: always() && github.event.pull_request.draft != true
