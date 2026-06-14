@@ -26,19 +26,35 @@ jobs:
     if: github.event.pull_request.draft != true
     uses: ./.github/workflows/falcor-slang-test.yml
 
+  # Aggregate gate required by branch protection.
+  #
+  # `build` must be listed in `needs` even though `test` already depends on
+  # it: when a needed job fails, GitHub Actions marks the dependent job
+  # "skipped" (not "failed"), and skipped must be allowed here so that
+  # draft-PR skips still pass. Without `build` listed explicitly, a broken
+  # build turns `test` into an allowed skip and the gate passes (see #11585
+  # / ci.yml's check-ci).
   check-falcor:
-    needs: [test]
+    needs: [build, test]
     runs-on: ubuntu-latest
     if: always() && github.event.pull_request.draft != true
     steps:
       - name: Check Falcor Results
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
         run: |
           echo "=== Falcor CI Results Summary ==="
-          echo "Falcor: ${{ needs.test.result }}"
+          echo "$NEEDS_JSON" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
 
-          if [[ "${{ needs.test.result }}" == "failure" ]] || \
-             [[ "${{ needs.test.result }}" == "cancelled" ]]; then
-            echo "One or more Falcor CI jobs failed or were cancelled"
+          # Allow "success" and "skipped"; fail on "failure" or "cancelled".
+          # Checking the generic `needs` JSON (rather than enumerating each
+          # job) means any job added to `needs` above is gated automatically.
+          failed=$(echo "$NEEDS_JSON" | jq -r 'to_entries[]
+            | select(.value.result == "failure" or .value.result == "cancelled")
+            | .key')
+          if [[ -n "$failed" ]]; then
+            echo "These Falcor CI jobs failed or were cancelled:"
+            echo "$failed"
             exit 1
           fi
 
