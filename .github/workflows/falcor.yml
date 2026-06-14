@@ -1,0 +1,45 @@
+name: Falcor
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore:
+      - "docs/**"
+      - "LICENSES/**"
+      - "LICENSE"
+      - "CONTRIBUTING.md"
+      - "README.md"
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.event.pull_request.draft != true
+    uses: ./.github/workflows/falcor-slang-build.yml
+
+  test:
+    needs: [build]
+    if: github.event.pull_request.draft != true
+    uses: ./.github/workflows/falcor-slang-test.yml
+
+  check-falcor:
+    needs: [test]
+    runs-on: ubuntu-latest
+    if: always() && github.event.pull_request.draft != true
+    steps:
+      - name: Check Falcor Results
+        run: |
+          echo "=== Falcor CI Results Summary ==="
+          echo "Falcor: ${{ needs.test.result }}"
+
+          if [[ "${{ needs.test.result }}" == "failure" ]] || \
+             [[ "${{ needs.test.result }}" == "cancelled" ]]; then
+            echo "One or more Falcor CI jobs failed or were cancelled"
+            exit 1
+          fi
+
+          echo "All Falcor CI jobs completed successfully (passed or skipped)!"
